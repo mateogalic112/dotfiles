@@ -38,6 +38,32 @@ if [ -s "$NVM_SH" ]; then
   unset cmd
 fi
 
+# Run `nvm use` automatically when entering a directory that has an .nvmrc
+# (searched upward). nvm is only loaded when an .nvmrc is found, so the lazy
+# loader above still keeps startup fast everywhere else.
+autoload -U add-zsh-hook
+_nvmrc_auto_use() {
+  local dir=$PWD nvmrc=
+  while true; do
+    if [[ -f $dir/.nvmrc ]]; then nvmrc=$dir/.nvmrc; break; fi
+    [[ $dir == / ]] && break
+    dir=${dir:h}
+  done
+
+  if [[ -n $nvmrc ]]; then
+    local key="$nvmrc:$(<$nvmrc)"
+    [[ $key == $_NVMRC_LAST ]] && return
+    _NVMRC_LAST=$key
+    nvm use --silent || echo "nvm: version in $nvmrc is not installed (run: nvm install)"
+  elif [[ -n $_NVMRC_LAST ]]; then
+    # Left a project: go back to the default version
+    _NVMRC_LAST=
+    nvm use default --silent
+  fi
+}
+add-zsh-hook chpwd _nvmrc_auto_use
+_nvmrc_auto_use
+
 # Kill process on a port
 kp() {
   lsof -ti:$1 | xargs kill -9
